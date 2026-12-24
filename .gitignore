@@ -1,0 +1,3 @@
+# Esri World Imagery-derived mosaics: do not redistribute (see README)
+geodata/satellite*.jpg
+tiles_*/
