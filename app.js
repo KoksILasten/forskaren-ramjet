@@ -387,6 +387,7 @@
   // --------------------------------------------------------------- overlay 2D
   const ov = overlay.getContext('2d');
   let hover = null, pin = null, dragging = false, lastCell = null, isoDrag = null;
+  let peakPos = null;
 
   function fitOverlay() {
     // Overlay backing store follows the on-screen (zoomed) size so corridor outlines
@@ -541,6 +542,40 @@
       ov.strokeRect(x0 / W * ow, y0 / H * oh, (x1 + 1 - x0) / W * ow, (y1 + 1 - y0) / H * oh);
       ov.setLineDash([]);
     }
+    if (peakPos) {
+      const x = peakPos.u * ow, y = peakPos.v * oh;
+      const r = Math.max(8, ow / 95), lw = Math.max(1.5, ow / 750);
+      ov.strokeStyle = '#ffb35c';
+      ov.lineWidth = lw;
+      ov.beginPath(); ov.arc(x, y, r, 0, Math.PI * 2); ov.stroke();
+      ov.beginPath();
+      ov.moveTo(x - r * 1.7, y); ov.lineTo(x - r * 0.55, y);
+      ov.moveTo(x + r * 0.55, y); ov.lineTo(x + r * 1.7, y);
+      ov.moveTo(x, y - r * 1.7); ov.lineTo(x, y - r * 0.55);
+      ov.moveTo(x, y + r * 0.55); ov.lineTo(x, y + r * 1.7);
+      ov.stroke();
+      ov.fillStyle = '#ffb35c';
+      ov.beginPath(); ov.arc(x, y, Math.max(1.5, r * 0.18), 0, Math.PI * 2); ov.fill();
+      const fs = Math.max(10, Math.round(ow / 92));
+      ov.font = `600 ${fs}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      const label = `PEAK ${peakPos.ratio.toFixed(2)}×`;
+      const tw = ov.measureText(label).width, padX = fs * 0.55, hh = fs * 1.65;
+      let lx = x + r * 2.1, ly = y - hh * 1.15;
+      if (lx + tw + 2 * padX > ow - 4) lx = x - r * 2.1 - tw - 2 * padX;
+      lx = Math.max(4, Math.min(ow - tw - 2 * padX - 4, lx));
+      ly = Math.max(4, Math.min(oh - hh - 4, ly));
+      ov.beginPath();
+      if (ov.roundRect) ov.roundRect(lx, ly, tw + 2 * padX, hh, hh * 0.28);
+      else ov.rect(lx, ly, tw + 2 * padX, hh);
+      ov.fillStyle = 'rgba(5,12,20,.82)';
+      ov.fill();
+      ov.strokeStyle = 'rgba(255,179,92,.6)';
+      ov.lineWidth = Math.max(1, lw * 0.7);
+      ov.stroke();
+      ov.fillStyle = '#ffd7a6';
+      ov.textBaseline = 'middle';
+      ov.fillText(label, lx + padX, ly + hh / 2 + 0.5);
+    }
     if (pin) {
       const x = pin.u * ow, y = pin.v * oh, r = Math.max(7, ow / 110);
       ov.strokeStyle = '#45e0c8';
@@ -669,15 +704,21 @@
   function updateReadouts() {
     const [ux, uy] = inletVec();
     const uin = Math.hypot(ux, uy) || 1e-9;
-    let maxB = 0;
+    let maxB = 0, maxI = -1;
     const d = fieldData;
-    for (let k = 2; k < d.length; k += 4) if (d[k] > maxB) maxB = d[k];
+    for (let k = 2, i = 0; k < d.length; k += 4, i++) if (d[k] > maxB) { maxB = d[k]; maxI = i; }
     const peak = maxB / 255 * SS;
     const ratio = peak / uin;
+    // Field rows are bottom-up; mark the exact half-res cell that produced the readout max.
+    peakPos = maxI < 0 ? null : {
+      u: ((maxI % FW) + 0.5) / FW,
+      v: 1 - (Math.floor(maxI / FW) + 0.5) / FH,
+      ratio,
+    };
     el.ratio.textContent = ratio.toFixed(2) + '×';
     el.ratio.classList.toggle('warn', ratio > 2.0);
     const mps = peak / U_PER_MPS;
-    el.peak.textContent = `≈ ${mps.toFixed(1)} m/s (${(mps * 3.6).toFixed(0)} km/h) at the choke point`;
+    el.peak.textContent = `≈ ${mps.toFixed(1)} m/s (${(mps * 3.6).toFixed(0)} km/h) at the marked peak`;
     el.re.textContent = Math.round(uin * D_CELLS / ((S.tau - 0.5) / 3));
   }
 
