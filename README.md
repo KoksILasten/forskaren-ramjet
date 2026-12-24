@@ -4,6 +4,9 @@ Real-time GPU 2D lattice-Boltzmann (D2Q9) wind-tunnel study of Stockholm street 
 (Torsplan/Hagastaden, Norrtull, Kista). Self-contained page: HTML + inline JS, no external
 libraries or CDN at runtime. The solver runs on WebGL2 fragment ping-pong passes.
 
+<img width="1659" height="1038" alt="image" src="https://github.com/user-attachments/assets/1fcce9c9-5b84-4db7-8d44-bff04ae5528f" />
+
+
 ## Run
 
 ```bash
