@@ -197,7 +197,7 @@ ${COMMON_GLSL}
 uniform sampler2D uF0, uF1, uF2, uMask, uT, uHt;
 uniform int uW, uH, uMode;      // uMode: 0 speed, 1 vorticity, 2 pressure, 3 heat
 uniform vec2 uIn;
-uniform sampler2D uSat;         // optional base map (satellite / ortho) for the overlay
+uniform sampler2D uSat;         // optional base map (OSM street map) for the overlay
 uniform float uSatMix;          // overlay opacity: 0 = off, 1 = image only
 out vec4 frag;
 
@@ -274,7 +274,7 @@ void main() {
                   vec3(1.0, 0.60, 0.12), vec3(1.0, 0.95, 0.77), min(texelFetch(uT, p, 0).r * 1.8, 1.0));
     }
   }
-  // Satellite / ortho base map blended over the rendered field. uv is the lattice position
+  // Map / base overlay blended over the rendered field. uv is the lattice position
   // normalised to 0..1 (row 0 = south); the image is uploaded with UNPACK_FLIP_Y_WEBGL so
   // its top row (north) sits at v = 1.
   if (uSatMix > 0.0) {
@@ -392,8 +392,8 @@ function createLbm(canvas) {
   const fieldTex = tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, FW, FH);
   const fboField = target([fieldTex]);
 
-  // Optional satellite / ortho base map, baked for the same geographic window as the OSM
-  // mask (geodata/satellite.jpg). LINEAR filtering; a 1 × 1 placeholder until uploaded.
+  // Optional OSM map overlay, baked for the same geographic window as the footprint
+  // mask (geodata/osm_map*.jpg). LINEAR filtering; a 1 × 1 placeholder until uploaded.
   const satTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, satTex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);

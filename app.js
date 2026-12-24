@@ -707,19 +707,21 @@
   el.metaRes.textContent = `${W} × ${H}`;
   el.metaSub.textContent = SUBSTEPS;
 
-  // ------------------------------------------------------ satellite overlay
-  // Esri World Imagery mosaics, each baked for ONE exact mask window (north up, 2:1):
-  //   satellite.jpg    ← torsplan.geojson     (1755 ×  878 m window)
-  //   satellite_ex.jpg ← torsplan_ex.geojson  (3593 × 1796 m window)
-  //   satellite_norrtull.jpg ← Norrtull.geojson (1786 × 893 m window)
-  //   satellite_kista.jpg    ← Kista.geojson    (3347 × 1674 m window)
-  // A mask can show imagery only if its projection window matches one of these entries.
+  // ---------------------------------------------------- OSM map overlay
+  // Street-map backgrounds rendered from OpenStreetMap data (Overpass + footprints), each baked
+  // for ONE exact mask window (north up, 2:1). Map images are Produced Works of ODbL data,
+  // redistributable with "© OpenStreetMap contributors" attribution (baked into each JPEG):
+  //   osm_map.jpg           ← torsplan.geojson     (1755 ×  878 m window)
+  //   osm_map_ex.jpg        ← torsplan_ex.geojson  (3593 × 1796 m window)
+  //   osm_map_norrtull.jpg  ← Norrtull.geojson     (1786 ×  893 m window)
+  //   osm_map_kista.jpg     ← Kista.geojson        (3347 × 1674 m window)
+  // A mask can show the map only if its projection window matches one of these entries.
   const DEFAULT_SAT_FILE = 'torsplan.geojson';
   const SAT_IMAGES = [
-    { file: 'geodata/satellite.jpg',    win: { lon0: 18.03584965, lat0: 59.3486607,  wm: 1755.5 } },
-    { file: 'geodata/satellite_ex.jpg', win: { lon0: 18.03509820, lat0: 59.34924575, wm: 3592.9 } },
-    { file: 'geodata/satellite_norrtull.jpg', win: { lon0: 18.043762, lat0: 59.3463129, wm: 1785.7516 } },
-    { file: 'geodata/satellite_kista.jpg',    win: { lon0: 17.9551042, lat0: 59.4065648, wm: 3347.1512 } },
+    { file: 'geodata/osm_map.jpg',          win: { lon0: 18.03584965, lat0: 59.3486607,  wm: 1755.5 } },
+    { file: 'geodata/osm_map_ex.jpg',       win: { lon0: 18.03509820, lat0: 59.34924575, wm: 3592.9 } },
+    { file: 'geodata/osm_map_norrtull.jpg', win: { lon0: 18.043762, lat0: 59.3463129, wm: 1785.7516 } },
+    { file: 'geodata/osm_map_kista.jpg',    win: { lon0: 17.9551042, lat0: 59.4065648, wm: 3347.1512 } },
   ];
   function satMatch(m) {
     const w = m.window;
@@ -794,9 +796,9 @@
     satPending = true;
     (async () => {
       try {
-        if (!S.satMatch) {                       // this layout has no baked imagery → load the default one
+        if (!S.satMatch) {                       // this layout has no baked map → load the default one
           const n = await loadOsmLayout(DEFAULT_SAT_FILE);
-          toast(`Satellite overlay aligned to OSM footprints · ${n} buildings`);
+          toast(`OSM map overlay aligned to footprints · ${n} buildings`);
         }
         await ensureSatellite(S.satMatch.file);
       } catch (err) {

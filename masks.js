@@ -193,7 +193,7 @@ function buildOsmMask(geojson) {
     }
   }
   // window: geographic extent the canvas covers (metres), lets the app match a geo-referenced
-  // base image (geodata/satellite.jpg) to this mask.
+  // base image (geodata/osm_map*.jpg) to this mask.
   return { W, H, solid, height, fluidFrac: fluid / (W * H), source: 'osm',
            window: { lon0, lat0, wm: CAN_W / scale, hm: CAN_H / scale } };
 }
