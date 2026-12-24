@@ -789,19 +789,8 @@
   }
 
   // ------------------------------------------------------------ geodata files
-  // python -m http.server lists the directory, so the footprint files are discovered from
-  // geodata/ rather than hard-coded; no listing (other static servers) → the default file.
-  async function listGeoFiles() {
-    try {
-      const res = await fetch('geodata/');
-      if (res.ok) {
-        const html = await res.text();
-        const files = [...new Set([...html.matchAll(/href="([^"?]+\.geojson)"/gi)].map((m) => decodeURIComponent(m[1])))].sort();
-        if (files.length) return files;
-      }
-    } catch (err) { /* fall through */ }
-    return [DEFAULT_SAT_FILE];
-  }
+  // Static list: GitHub Pages and most static hosts do not list directories.
+  const GEO_FILES = ['Kista.geojson', 'Norrtull.geojson', 'torsplan.geojson', 'torsplan_ex.geojson'];
   function markGeoActive(file) {
     for (const b of el.geoFiles.querySelectorAll('button[data-file]')) b.classList.toggle('active', b.dataset.file === file);
   }
@@ -813,10 +802,8 @@
     markGeoActive(file);
     return (gj.features || []).length;
   }
-  listGeoFiles().then((files) => {
-    el.geoFiles.style.gridTemplateColumns = `repeat(${files.length}, 1fr)`;
-    el.geoFiles.innerHTML = files.map((f) => `<button type="button" data-file="${f}" title="geodata/${f}">${f.replace(/\.geojson$/i, '')}</button>`).join('');
-  });
+  el.geoFiles.style.gridTemplateColumns = `repeat(${GEO_FILES.length}, 1fr)`;
+  el.geoFiles.innerHTML = GEO_FILES.map((f) => `<button type="button" data-file="${f}" title="geodata/${f}">${f.replace(/\.geojson$/i, '')}</button>`).join('');
   el.geoFiles.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-file]');
     if (!btn) return;
