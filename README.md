@@ -69,6 +69,9 @@ python tools/build_city_tiles.py --geojson buildings.geojson
 The script clips to bbox `17.60,59.15,18.35,59.50` (override with `--bbox`), writes to
 `geodata/city` (override with `--out`) and prints tile/file/feature counts. The generated tiles
 are not committed; `geodata/city/overview.jpg` (2160×2043, picker basemap and overlay source) is.
+The GitHub Pages workflow (`.github/workflows/pages.yml`) downloads a Stockholm PBF extract,
+runs this script and deploys the generated tiles with the site, so city mode works on the live
+page without committing the generated data.
 The equivalent osmium CLI shortcut is `osmium tags-filter sweden-latest.osm.pbf
 w/building -o buildings.osm.pbf`, then `osmium extract -b 17.6,59.15,18.35,59.5`, then
 `osmium export -f geojson`.
