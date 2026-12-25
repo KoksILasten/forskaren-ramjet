@@ -197,6 +197,7 @@ ${COMMON_GLSL}
 uniform sampler2D uF0, uF1, uF2, uMask, uT, uHt;
 uniform int uW, uH, uMode;      // uMode: 0 speed, 1 vorticity, 2 pressure, 3 heat
 uniform vec2 uIn;
+uniform vec2 uViewS, uViewO;    // gl_FragCoord -> lattice coordinate (zoom camera)
 uniform sampler2D uSat;         // optional base map (OSM street map) for the overlay
 uniform float uSatMix;          // overlay opacity: 0 = off, 1 = image only
 out vec4 frag;
@@ -227,7 +228,10 @@ vec3 ramp5(vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, float t) {
   return mix(d, e, t - 3.0);
 }
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+  // The view canvas stays at the lattice size; zoom maps its pixels to a sub-rectangle of
+  // the lattice, so the magnified area still gets one full-resolution sample per cell.
+  vec2 lp = gl_FragCoord.xy * uViewS + uViewO;
+  ivec2 p = clamp(ivec2(floor(lp)), ivec2(0), ivec2(uW - 1, uH - 1));
   vec3 col;
   float barrier = 0.0;            // 1 for excluded surroundings (kept legible over satellite)
   if (solid(p)) {
@@ -278,7 +282,7 @@ void main() {
   // normalised to 0..1 (row 0 = south); the image is uploaded with UNPACK_FLIP_Y_WEBGL so
   // its top row (north) sits at v = 1.
   if (uSatMix > 0.0) {
-    vec3 sc = texture(uSat, vec2(gl_FragCoord.x / float(uW), gl_FragCoord.y / float(uH))).rgb;
+    vec3 sc = texture(uSat, lp / vec2(float(uW), float(uH))).rgb;
     col = mix(col, sc, uSatMix);
     // Over imagery, lift the barrier hatch so the excluded surroundings stay readable.
     if (barrier > 0.5) {
@@ -502,7 +506,7 @@ function createLbm(canvas) {
   }
 
   // Heatmap to the canvas: mode 0 speed, 1 vorticity (curl), 2 pressure (density).
-  function drawView(mode) {
+  function drawView(mode, s = 1, x = 0, y = 0, vw = 1, vh = 1) {
     gl.useProgram(Pview.p);
     gl.bindVertexArray(vao);
     const u = Pview.u;
@@ -512,6 +516,10 @@ function createLbm(canvas) {
     gl.uniform1i(u.uT, 5); gl.uniform1i(u.uHt, 6);
     gl.uniform1i(u.uW, W); gl.uniform1i(u.uH, H); gl.uniform1i(u.uMode, mode);
     gl.uniform2f(u.uIn, S.ux, S.uy);
+    // Canvas buffer is W×H and sits untransformed over the viewport, so the zoom transform
+    // (translate x,y + scale s over vw×vh CSS pixels) becomes a simple lattice-space sample.
+    gl.uniform2f(u.uViewS, 1 / s, 1 / s);
+    gl.uniform2f(u.uViewO, -x / (s * vw) * W, (1 - 1 / s + y / (s * vh)) * H);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -394,12 +394,14 @@
   const ov = overlay.getContext('2d');
   let hover = null, pin = null, dragging = false, lastCell = null, isoDrag = null;
   let peakPos = null;
+  let viewW = 1, viewH = 1;          // viewport CSS size cached for the zoom camera
 
   function fitOverlay() {
     // Overlay backing store follows the on-screen (zoomed) size so corridor outlines
     // and labels stay sharp when zoomed in; capped to keep memory and draw cost sane.
     // Uses viewport × zoom (not the transformed rect, which can lag a style change).
     const vr = viewport.getBoundingClientRect();
+    viewW = vr.width; viewH = vr.height;
     const w = vr.width * Z.s, h = vr.height * Z.s;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const cap = 4096 / Math.max(1, w);
@@ -410,7 +412,9 @@
 
   // -------------------------------------------------------------- view zoom
   // Wheel zooms around the cursor, right/middle-drag pans, chip resets.
-  // The transform lives on #zoomStage, so BOTH canvases scale together and the
+  // Only the overlay canvas lives in #zoomStage and scales with the transform; the GPU
+  // view stays at lattice size and samples the zoomed sub-rectangle (uViewS/uViewO), so
+  // zooming shows native cell detail instead of upscaling the whole lattice. The
   // overlay's getBoundingClientRect() keeps pointerUV() / cellAtUV() exact.
   const ZMIN = 1, ZMAX = 8;
   const Z = { s: 1, x: 0, y: 0 };
@@ -1199,7 +1203,7 @@
       if (frame % 6 === 0) updateReadouts();
     }
     lbm.setSatMix(S.satMatch && satLoaded === satKey(S.satMatch) ? S.satMix : 0);
-    lbm.drawView(S.mode);
+    lbm.drawView(S.mode, Z.s, Z.x, Z.y, viewW, viewH);
     drawOverlay();
     if (frame % 6 === 0) updateTip();
     if (frame % 15 === 0) el.fps.textContent = Math.round(fpsEma);
