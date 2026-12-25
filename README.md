@@ -23,6 +23,9 @@ Open <http://127.0.0.1:8765/> in a WebGL2-capable browser. Keep the `geodata/` f
 - **Isolate** restricts the solve to dragged street corridors (2 streets max).
 - Pick a layout under *Geodata*; the **Map overlay** slider blends the baked OpenStreetMap-data
   street map for that window (north up, aligned to the mask).
+- **City** (under *Geodata*) loads any Stockholm lat/lon on demand: a 3.58 × 1.79 km (2:1)
+  window centred on the coordinates, built from `geodata/city/` tiles (only the intersecting
+  tiles are fetched, with a small in-memory LRU cache). Press *Load area* or Enter.
 
 ## Files
 
@@ -30,10 +33,42 @@ Open <http://127.0.0.1:8765/> in a WebGL2-capable browser. Keep the `geodata/` f
 - `app.js` — UI, mask loading, overlays, zoom/pan, tracers, controls.
 - `solver.js` — WebGL2 LBM D2Q9 solver, heat scalar, view shader.
 - `masks.js` — GeoJSON projection and rasterisation, schematic masks, map-window helpers.
+- `tools/build_city_tiles.py` — offline tiler for the city-wide on-demand mode (needs
+  `python -m pip install osmium` for PBF input).
 - `geodata/` — OSM building footprints (`*.geojson`) and the baked OSM-data map overlays
   (`osm_map*.jpg`, 2048×1024, one per layout window).
+- `geodata/city/` — generated tile set and `index.json` for city mode (ignored by git; see
+  *City tiles* below). The page shows a toast if it is missing.
 - `geodata/satellite*.jpg` are optional local-only aerial mosaics (ignored by git); the app runs
   without them and the repo ships no third-party aerial imagery.
+
+## City tiles
+
+City mode tiles the Greater Stockholm building footprints on a fixed degree grid:
+0.04° lon × 0.02° lat, file `tile_<ix>_<iy>.geojson` with `ix = floor(lon / 0.04)`,
+`iy = floor(lat / 0.02)`. Each tile is a GeoJSON FeatureCollection of Polygon/MultiPolygon
+features carrying `building:levels` and `height` when present. `geodata/city/index.json`:
+
+```json
+{ "tileLon": 0.04, "tileLat": 0.02,
+  "tiles": [ { "ix": 450, "iy": 2967, "file": "tile_450_2967.geojson",
+               "bbox": [18.0, 59.34, 18.04, 59.36], "count": 956 } ] }
+```
+
+Regenerate (deterministic and re-runnable; old tiles are replaced):
+
+```bash
+python -m pip install osmium
+python tools/build_city_tiles.py --pbf sweden-latest.osm.pbf --download
+# or from an existing GeoJSON collection:
+python tools/build_city_tiles.py --geojson buildings.geojson
+```
+
+The script clips to bbox `17.60,59.15,18.35,59.50` (override with `--bbox`), writes to
+`geodata/city` (override with `--out`) and prints tile/file/feature counts. The generated tiles
+are not committed. The equivalent osmium CLI shortcut is `osmium tags-filter sweden-latest.osm.pbf
+w/building -o buildings.osm.pbf`, then `osmium extract -b 17.6,59.15,18.35,59.5`, then
+`osmium export -f geojson`.
 
 ## Data attribution
 

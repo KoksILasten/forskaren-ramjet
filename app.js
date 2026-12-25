@@ -40,6 +40,7 @@
     modeSeg: $('modeSeg'), modeTag: $('modeTag'), tracers: $('tracers'), fluidTag: $('fluidTag'),
     toolSeg: $('toolSeg'), brush: $('brush'), brushVal: $('brushVal'), toolHint: $('toolHint'),
     reset: $('resetBtn'), clear: $('clearBtn'), geoFiles: $('geoFiles'),
+    cityLat: $('cityLat'), cityLon: $('cityLon'), cityLoad: $('cityLoad'),
     isoRow: $('isoRow'), isoClear: $('isoClear'), wallKey: $('wallKey'),
     brandSub: $('brandSub'), scenePlace: $('scenePlace'),
     zoomStage: $('zoomStage'), zoomChip: $('zoomChip'),
@@ -107,7 +108,7 @@
   function updateSolidTag() {
     el.fluidTag.textContent = `SOLID ${Math.round((1 - mask.fluidFrac) * 100)}%`;
   }
-  function useMask(m, label) {
+  function useMask(m, label, placeName) {
     mask = m;
     mask.corridors = [];
     mask.baseSolid = m.solid.slice();
@@ -119,8 +120,11 @@
     const placeFile = label && label.startsWith('OSM footprints · ') ? label.slice(17) : null;
     const place = placeFile && placeFile !== 'torsplan.geojson'
       ? placeFile.replace(/\.geojson$/i, '') : 'Hagastaden · Torsplan';
-    el.brandSub.textContent = place + ' wind-tunnel study';
-    el.scenePlace.textContent = place.toUpperCase() + ' · STOCKHOLM';
+    const placeOut = placeName || (place + ' wind-tunnel study');
+    el.brandSub.textContent = placeOut;
+    el.scenePlace.textContent = placeName
+      ? placeName.replace(/ wind-tunnel study$/i, '')
+      : place.toUpperCase() + ' · STOCKHOLM';
     resetZoom();
     maskDirty = true;
     S.satMatch = satMatch(m);
@@ -814,6 +818,116 @@
       toast(`Could not load ${btn.dataset.file}: ${err.message}. Serve the folder over http://`, true);
     }
   });
+
+  // ------------------------------------------------------------ city-wide tiles
+  // On-demand 1024×512 windows anywhere in Stockholm. geodata/city/ holds small GeoJSON tiles
+  // (0.04° lon × 0.02° lat) plus index.json; only tiles intersecting the 3.58 × 1.79 km window
+  // are fetched. An LRU Map keeps recently used tiles for repeat loads nearby.
+  const CITY_INDEX = 'geodata/city/index.json';
+  const CITY_WM = 3584, CITY_HM = 1792;   // same 2:1 window as the OSM layouts (~3.5 m/cell)
+  const CITY_TILE_CAP = 24, CITY_FETCH_PARALLEL = 4;
+  const cityTiles = new Map();            // file -> features[] (insertion order = LRU order)
+  let cityIndex = null, cityIndexPromise = null, cityBusy = false;
+
+  function cityTileGet(file) {
+    const hit = cityTiles.get(file);
+    if (!hit) return null;
+    cityTiles.delete(file);               // refresh recency
+    cityTiles.set(file, hit);
+    return hit;
+  }
+  function cityTilePut(file, features) {
+    cityTiles.delete(file);
+    cityTiles.set(file, features);
+    while (cityTiles.size > CITY_TILE_CAP) cityTiles.delete(cityTiles.keys().next().value);
+  }
+  async function loadCityIndex() {
+    if (cityIndex) return cityIndex;
+    if (!cityIndexPromise) {
+      cityIndexPromise = (async () => {
+        try {
+          const res = await fetch(CITY_INDEX);
+          if (!res.ok) throw new Error(res.status === 404 ? 'index.json missing — run tools/build_city_tiles.py' : `index.json HTTP ${res.status}`);
+          const idx = await res.json();
+          if (!idx || !Array.isArray(idx.tiles)) throw new Error('index.json has no tiles list');
+          cityIndex = idx;
+          return idx;
+        } catch (err) {
+          cityIndexPromise = null;        // allow a retry on the next click
+          throw err;
+        }
+      })();
+    }
+    return cityIndexPromise;
+  }
+  async function fetchCityTile(tile) {
+    const cached = cityTileGet(tile.file);
+    if (cached) return cached;
+    const res = await fetch('geodata/city/' + tile.file);
+    if (!res.ok) throw new Error(`${tile.file} HTTP ${res.status}`);
+    const fc = await res.json();
+    const feats = Array.isArray(fc.features) ? fc.features : [];
+    cityTilePut(tile.file, feats);
+    return feats;
+  }
+  function cityWindow(lat, lon) {
+    // Metres-per-degree constants match buildOsmMask so the window bbox and projection agree.
+    const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+    return {
+      lon0: lon, lat0: lat, wm: CITY_WM, hm: CITY_HM,
+      lonMin: lon - (CITY_WM / 2) / kx, lonMax: lon + (CITY_WM / 2) / kx,
+      latMin: lat - (CITY_HM / 2) / ky, latMax: lat + (CITY_HM / 2) / ky,
+    };
+  }
+  async function loadCityArea(lat, lon) {
+    const win = cityWindow(lat, lon);
+    const index = await loadCityIndex();
+    const hits = index.tiles.filter((t) => {
+      const b = t.bbox;
+      return Array.isArray(b) && b[0] < win.lonMax && b[2] > win.lonMin && b[1] < win.latMax && b[3] > win.latMin;
+    });
+    if (!hits.length) throw new Error(`no city tiles cover ${lat.toFixed(4)}, ${lon.toFixed(4)}`);
+    const lists = new Array(hits.length);
+    let next = 0;
+    async function worker() {
+      while (next < hits.length) {
+        const i = next++;
+        lists[i] = await fetchCityTile(hits[i]);
+      }
+    }
+    const workers = [];
+    for (let k = 0; k < Math.min(CITY_FETCH_PARALLEL, hits.length); k++) workers.push(worker());
+    await Promise.all(workers);
+    const features = [];
+    for (const list of lists) for (const f of list) features.push(f);
+    const maskCity = buildOsmMask({ type: 'FeatureCollection', features }, { lon0: win.lon0, lat0: win.lat0, wm: win.wm, hm: win.hm });
+    const placeName = `STOCKHOLM ${lat.toFixed(4)}, ${lon.toFixed(4)} wind-tunnel study`;
+    useMask(maskCity, placeName, placeName);
+    return { buildings: features.length, tiles: hits.length, solidPct: Math.round((1 - maskCity.fluidFrac) * 100) };
+  }
+  async function startCityLoad() {
+    if (cityBusy) return;
+    const lat = parseFloat(el.cityLat.value), lon = parseFloat(el.cityLon.value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      toast('Enter a valid latitude and longitude', true);
+      return;
+    }
+    cityBusy = true;
+    el.cityLoad.disabled = true;
+    try {
+      const info = await loadCityArea(lat, lon);
+      toast(`City window ${lat.toFixed(4)}, ${lon.toFixed(4)} · ${info.buildings} buildings from ${info.tiles} tiles · SOLID ${info.solidPct}%`);
+    } catch (err) {
+      toast(`Could not load city area: ${err.message}`, true);
+    } finally {
+      cityBusy = false;
+      el.cityLoad.disabled = false;
+    }
+  }
+  el.cityLoad.addEventListener('click', startCityLoad);
+  for (const input of [el.cityLat, el.cityLon]) {
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') startCityLoad(); });
+  }
 
   let satPending = false;
   el.sat.addEventListener('input', () => {

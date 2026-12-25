@@ -92,8 +92,10 @@ function buildEmptyMask() {
 // Reads Polygon/MultiPolygon GeoJSON (e.g. geodata/torsplan.geojson from Overpass Turbo),
 // projects lon/lat locally to metres, rasterizes each footprint with the height implied by
 // building:levels (fallback 4 levels, 3.2 m per level) and samples the G.W × G.H grid.
+// Optional win = { lon0, lat0, wm, hm } pins the window (centre lon/lat, metres) instead
+// of deriving it from the features' own min/max bbox — used by the on-demand city tiles.
 // ---------------------------------------------------------------------------
-function buildOsmMask(geojson) {
+function buildOsmMask(geojson, win) {
   const feats = (geojson && geojson.features) || [];
   const polys = [];
   let lonMin = Infinity, lonMax = -Infinity, latMin = Infinity, latMax = -Infinity;
@@ -121,9 +123,16 @@ function buildOsmMask(geojson) {
   }
   if (!polys.length) throw new Error('No Polygon / MultiPolygon footprints in that GeoJSON');
 
-  const lat0 = (latMin + latMax) / 2, lon0 = (lonMin + lonMax) / 2;
+  const fixed = !!win;
+  if (fixed) {
+    const ok = [win.lon0, win.lat0, win.wm, win.hm].every((v) => Number.isFinite(v));
+    if (!ok || win.wm <= 0 || win.hm <= 0) throw new Error('Invalid GeoJSON window');
+  }
+  const lat0 = fixed ? win.lat0 : (latMin + latMax) / 2;
+  const lon0 = fixed ? win.lon0 : (lonMin + lonMax) / 2;
   const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540; // metres per degree
-  const bw = (lonMax - lonMin) * kx, bh = (latMax - latMin) * ky;
+  const bw = fixed ? win.wm : (lonMax - lonMin) * kx;
+  const bh = fixed ? win.hm : (latMax - latMin) * ky;
 
   // Work on three 1280 × 640 canvases (2:1 like the lattice, 1.25 canvas px per cell): the
   // coverage channel and the two bytes of the packed height bands.
@@ -193,9 +202,12 @@ function buildOsmMask(geojson) {
     }
   }
   // window: geographic extent the canvas covers (metres), lets the app match a geo-referenced
-  // base image (geodata/osm_map*.jpg) to this mask.
+  // base image (geodata/osm_map*.jpg) to this mask. An explicit win is echoed unchanged.
+  const windowOut = fixed
+    ? { lon0: win.lon0, lat0: win.lat0, wm: win.wm, hm: win.hm }
+    : { lon0, lat0, wm: CAN_W / scale, hm: CAN_H / scale };
   return { W, H, solid, height, fluidFrac: fluid / (W * H), source: 'osm',
-           window: { lon0, lat0, wm: CAN_W / scale, hm: CAN_H / scale } };
+           window: windowOut };
 }
 
 // ---------------------------------------------------------------------------

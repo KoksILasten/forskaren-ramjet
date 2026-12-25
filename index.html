@@ -305,6 +305,15 @@
 
   .seg-tools{grid-template-columns:repeat(4,1fr)}
   .seg-tools button{font-size:11px; padding:7px 4px}
+  .city-row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+  .city-field{display:flex; flex-direction:column; gap:4px; font-family:var(--mono); font-size:8.5px; letter-spacing:.10em; text-transform:uppercase; color:var(--dim)}
+  .city-field input{
+    font-family:var(--mono); font-size:11px; color:#eaf2ff; background:rgba(10,18,26,.6);
+    border:1px solid var(--line); border-radius:8px; padding:7px 8px; width:100%; box-sizing:border-box;
+    font-variant-numeric:tabular-nums; outline:none;
+  }
+  .city-field input:focus{border-color:rgba(69,224,200,.55); box-shadow:0 0 0 2px rgba(69,224,200,.10)}
+  #cityLoad{grid-column:1/-1}
   .seg-tools button[data-tool=isolate].active{
     background:linear-gradient(180deg, rgba(138,180,255,.26), rgba(138,180,255,.10));
     box-shadow:inset 0 0 0 1px rgba(138,180,255,.45); color:#eaf2ff;
@@ -510,6 +519,12 @@
         </div>
         <p class="caption">OSM footprints — pick a file from geodata/</p>
         <div class="seg" id="geoFiles"></div>
+        <p class="caption">City-wide on-demand loading — any Stockholm lat/lon, 3.58 × 1.79 km window (2:1). Uses generated tiles in <b>geodata/city/</b>.</p>
+        <div class="city-row">
+          <label class="city-field">Lat<input id="cityLat" type="number" step="0.0001" value="59.3405" inputmode="decimal"></label>
+          <label class="city-field">Lon<input id="cityLon" type="number" step="0.0001" value="18.0350" inputmode="decimal"></label>
+          <button id="cityLoad" class="btn" type="button">Load area</button>
+        </div>
       </section>
 
       <div class="key-hints">
