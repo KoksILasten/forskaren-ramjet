@@ -1,7 +1,7 @@
 # Forskaren Ramjet
 
 Real-time GPU 2D lattice-Boltzmann (D2Q9) wind-tunnel study of Stockholm street layouts
-(Torsplan/Hagastaden, Norrtull, Kista). Self-contained page: HTML + inline JS, no external
+(Torsplan/Hagastaden, Norrtull, Kista) plus a Jönköping layout. Self-contained page: HTML + inline JS, no external
 libraries or CDN at runtime. The solver runs on WebGL2 fragment ping-pong passes.
 
 <img width="1659" height="1038" alt="image" src="https://github.com/user-attachments/assets/1fcce9c9-5b84-4db7-8d44-bff04ae5528f" />
@@ -37,9 +37,10 @@ Open <http://127.0.0.1:8765/> in a WebGL2-capable browser. Keep the `geodata/` f
   `python -m pip install osmium` for PBF input, and Pillow to draw the picker's `overview.jpg`).
 - `geodata/` — OSM building footprints (`*.geojson`) and the baked OSM-data map overlays
   (`osm_map*.jpg`, 2048×1024, one per layout window).
-- `geodata/city/` — generated tile set, `index.json` and the picker's `overview.jpg` for city
-  mode (ignored by git; see *City tiles* below). The page shows a toast if tiles are missing and
-  a placeholder if the overview image is missing.
+- `geodata/city/` — generated tile set and `index.json` for city mode (ignored by git; see *City
+  tiles* below), plus `overview.jpg` (committed: the picker map and the source for the city-mode
+  map overlay). The page shows a toast if tiles are missing and a placeholder if the overview
+  image is missing.
 - `geodata/satellite*.jpg` are optional local-only aerial mosaics (ignored by git); the app runs
   without them and the repo ships no third-party aerial imagery.
 
@@ -67,13 +68,16 @@ python tools/build_city_tiles.py --geojson buildings.geojson
 
 The script clips to bbox `17.60,59.15,18.35,59.50` (override with `--bbox`), writes to
 `geodata/city` (override with `--out`) and prints tile/file/feature counts. The generated tiles
-are not committed. The equivalent osmium CLI shortcut is `osmium tags-filter sweden-latest.osm.pbf
+are not committed; `geodata/city/overview.jpg` (2160×2043, picker basemap and overlay source) is.
+The equivalent osmium CLI shortcut is `osmium tags-filter sweden-latest.osm.pbf
 w/building -o buildings.osm.pbf`, then `osmium extract -b 17.6,59.15,18.35,59.5`, then
 `osmium export -f geojson`.
 
 ## Data attribution
 
 - Building footprints, map overlays and the city picker's `overview.jpg`: © OpenStreetMap
-  contributors, Open Database License (ODbL). The `osm_map*.jpg` files are produced from
-  OpenStreetMap data (buildings from the
-  bundled GeoJSON, roads/water/land use via the Overpass API) — not tiles from any tile server.
+  contributors, Open Database License (ODbL). The `osm_map*.jpg` files and `overview.jpg` are
+  produced from OpenStreetMap data (buildings from the bundled GeoJSON, roads/water/land use via
+  the Overpass API) — not tiles from any tile server. They are Produced Works under ODbL and may
+  be published or shared with the "© OpenStreetMap contributors" attribution kept visible; do not
+  redistribute the ignored `satellite*.jpg` Esri mosaics.

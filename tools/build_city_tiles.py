@@ -45,7 +45,7 @@ KEEP_PROPS = ("building:levels", "height")
 # Picker map extent; must match CITY_MAP in app.js.
 OVERVIEW_BBOX = (17.85, 59.25, 18.20, 59.42)  # lonMin, latMin, lonMax, latMax
 OVERVIEW_NAME = "overview.jpg"
-OVERVIEW_W = 720
+OVERVIEW_W = 2160  # 3× the 720 px CSS map so city-window overlay crops stay legible
 OVERVIEW_WATER = (12, 45, 67)
 OVERVIEW_LAND = (25, 30, 34)
 OVERVIEW_GREEN = (18, 48, 40)
@@ -227,7 +227,7 @@ def write_overview(pbf_path, out_dir):
     try:
         import osmium
         import osmium.filter as ofilter
-        from PIL import Image, ImageDraw
+        from PIL import Image, ImageDraw, ImageFont
     except ImportError:
         print("Overview: skipped (needs pyosmium + Pillow: python -m pip install osmium pillow)")
         return
@@ -239,6 +239,7 @@ def write_overview(pbf_path, out_dir):
     hm = (lat_max - lat_min) * ky
     w = OVERVIEW_W
     h = round(w * hm / wm)
+    s = w / 720.0  # line widths were tuned at 720 px
 
     def xy(lon, lat):
         return ((lon - lon_min) / (lon_max - lon_min) * w,
@@ -323,9 +324,9 @@ def write_overview(pbf_path, out_dir):
     raw = Image.new("L", (w, h), 255)
     draw_raw = ImageDraw.Draw(raw)
     for pts in water_polys:
-        draw_raw.line([xy(lon, lat) for lon, lat in pts], fill=0, width=2)
+        draw_raw.line([xy(lon, lat) for lon, lat in pts], fill=0, width=max(2, int(round(2 * s))))
     for pts in coast:
-        draw_raw.line([xy(lon, lat) for lon, lat in pts], fill=0, width=4)
+        draw_raw.line([xy(lon, lat) for lon, lat in pts], fill=0, width=max(4, int(round(4 * s))))
     water_labels = []
     label = 100
     for lon, lat in seeds:
@@ -361,11 +362,25 @@ def write_overview(pbf_path, out_dir):
     for pts in water_polys:
         d.polygon([xy(lon, lat) for lon, lat in pts], fill=OVERVIEW_WATER + (255,))
     for pts in coast:
-        d.line([xy(lon, lat) for lon, lat in pts], fill=OVERVIEW_COAST + (180,), width=1)
+        d.line([xy(lon, lat) for lon, lat in pts], fill=OVERVIEW_COAST + (180,), width=max(1, int(round(s))))
     roads.sort(key=lambda r: r[0])
     for _, col, width, pts in roads:
         d.line([xy(lon, lat) for lon, lat in pts], fill=col + (255,),
-               width=max(1, int(round(width))), joint="curve")
+               width=max(1, int(round(width * s))), joint="curve")
+
+    # Visible attribution baked in, like the osm_map*.jpg overlays (ODbL Produced Work).
+    try:
+        font = ImageFont.load_default(size=max(10, int(round(15 * s))))
+    except TypeError:
+        font = ImageFont.load_default()
+    attr = "© OpenStreetMap contributors"
+    box = d.textbbox((0, 0), attr, font=font)
+    tw, th = box[2] - box[0], box[3] - box[1]
+    pad = round(5 * s)
+    ax, ay = w - tw - round(17 * s), h - th - round(14 * s)
+    d.rectangle((ax - pad, ay - round(3 * s), ax + tw + pad, ay + th + pad),
+                fill=(255, 255, 255, 200))
+    d.text((ax, ay - box[1]), attr, font=font, fill=(60, 60, 60))
 
     out_path = Path(out_dir) / OVERVIEW_NAME
     im.save(out_path, quality=88, optimize=True)

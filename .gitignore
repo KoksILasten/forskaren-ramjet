@@ -1,4 +1,5 @@
 # Esri World Imagery-derived mosaics: do not redistribute (see README)
 geodata/satellite*.jpg
 tiles_*/
-geodata/city/
+geodata/city/*
+!geodata/city/overview.jpg

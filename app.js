@@ -119,13 +119,14 @@
     // Place names in the header follow the loaded file; torsplan keeps its study title,
     // every other file (Kista, Norrtull, ex) uses the file name. Other sources reset to Torsplan.
     const placeFile = label && label.startsWith('OSM footprints · ') ? label.slice(17) : null;
+    const isJonkoping = placeFile && /^jonkoping\.geojson$/i.test(placeFile);
     const place = placeFile && placeFile !== 'torsplan.geojson'
-      ? placeFile.replace(/\.geojson$/i, '') : 'Hagastaden · Torsplan';
+      ? (isJonkoping ? 'Jönköping' : placeFile.replace(/\.geojson$/i, '')) : 'Hagastaden · Torsplan';
     const placeOut = placeName || (place + ' wind-tunnel study');
     el.brandSub.textContent = placeOut;
     el.scenePlace.textContent = placeName
       ? placeName.replace(/ wind-tunnel study$/i, '')
-      : place.toUpperCase() + ' · STOCKHOLM';
+      : (isJonkoping ? 'JÖNKÖPING' : place.toUpperCase() + ' · STOCKHOLM');
     resetZoom();
     maskDirty = true;
     S.satMatch = satMatch(m);
@@ -140,7 +141,7 @@
       el.satPct.textContent = '0';
       rangeFill(el.sat);
     }
-    if (S.satMatch && S.satMix > 0) ensureSatellite(S.satMatch.file);
+    if (S.satMatch && S.satMix > 0) ensureSatellite(S.satMatch);
   }
 
   // Brush: paint or erase a disc of buildings. Coordinates are mask cells (row 0 = north),
@@ -768,34 +769,73 @@
     { file: 'geodata/osm_map_ex.jpg',       win: { lon0: 18.03509820, lat0: 59.34924575, wm: 3592.9 } },
     { file: 'geodata/osm_map_norrtull.jpg', win: { lon0: 18.043762, lat0: 59.3463129, wm: 1785.7516 } },
     { file: 'geodata/osm_map_kista.jpg',    win: { lon0: 17.9551042, lat0: 59.4065648, wm: 3347.1512 } },
+    { file: 'geodata/osm_map_jonkoping.jpg', win: { lon0: 14.16654145, lat0: 57.78012855, wm: 3481.589948 } },
   ];
   function satMatch(m) {
+    if (m.cityWindow) return { city: true, win: m.cityWindow };
     const w = m.window;
     if (!w) return null;
     return SAT_IMAGES.find((s) => Math.abs(w.lon0 - s.win.lon0) < 1e-4 && Math.abs(w.lat0 - s.win.lat0) < 1e-4 && Math.abs(w.wm - s.win.wm) < 5) || null;
   }
+  function satKey(m) {
+    return m.city ? `city:${m.win.lon0.toFixed(6)},${m.win.lat0.toFixed(6)}` : m.file;
+  }
   let satLoaded = null;           // image file currently uploaded into the view texture
   let satLoading = null;          // file being fetched right now
-  async function ensureSatellite(file) {
-    if (satLoaded === file) return true;
-    if (satLoading === file) return false;
-    satLoading = file;
+  let citySatCanvas = null;
+  function citySatellite(match) {
+    const img = el.cityMapImg;
+    if (!img.naturalWidth) throw new Error('overview.jpg missing — run tools/build_city_tiles.py');
+    citySatCanvas = citySatCanvas || Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const g = citySatCanvas.getContext('2d');
+    const w = match.win, a = CITY_MAP;
+    // Place the overview (full CITY_MAP extent) into the window; outside the map stays land.
+    g.fillStyle = '#191e22';
+    g.fillRect(0, 0, W, H);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img,
+      (a.lonMin - w.lonMin) / (w.lonMax - w.lonMin) * W,
+      (w.latMax - a.latMax) / (w.latMax - w.latMin) * H,
+      (a.lonMax - a.lonMin) / (w.lonMax - w.lonMin) * W,
+      (a.latMax - a.latMin) / (w.latMax - w.latMin) * H);
+    // Attribution baked onto the crop too (city windows are only a sub-rectangle of the map).
+    g.font = '15px sans-serif';
+    const attr = '© OpenStreetMap contributors';
+    const tw = g.measureText(attr).width;
+    g.fillStyle = 'rgba(255,255,255,0.8)';
+    g.fillRect(W - tw - 16, H - 26, tw + 12, 22);
+    g.fillStyle = 'rgb(60,60,60)';
+    g.fillText(attr, W - tw - 10, H - 10);
+    return citySatCanvas;
+  }
+  async function ensureSatellite(match) {
+    const key = satKey(match);
+    if (satLoaded === key) return true;
+    if (satLoading === key) return false;
+    satLoading = key;
     try {
+      if (match.city) {
+        const canvas = citySatellite(match);
+        if (satLoading !== key) return false;
+        lbm.setSatellite(canvas);
+        satLoaded = key;
+        return true;
+      }
       const img = new Image();
-      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error(`could not load ${file}`)); img.src = file; });
-      if (satLoading !== file) return false;   // another layout took over meanwhile
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error(`could not load ${match.file}`)); img.src = match.file; });
+      if (satLoading !== key) return false;   // another layout took over meanwhile
       lbm.setSatellite(img);
-      satLoaded = file;
+      satLoaded = key;
       return true;
     } catch (err) {
-      toast(`${file} missing — serve the folder over http://`, true);
+      toast(match.city ? err.message : `${match.file} missing — serve the folder over http://`, true);
       return false;
-    } finally { if (satLoading === file) satLoading = null; }
+    } finally { if (satLoading === key) satLoading = null; }
   }
 
   // ------------------------------------------------------------ geodata files
   // Static list: GitHub Pages and most static hosts do not list directories.
-  const GEO_FILES = ['Kista.geojson', 'Norrtull.geojson', 'torsplan.geojson', 'torsplan_ex.geojson'];
+  const GEO_FILES = ['Kista.geojson', 'Norrtull.geojson', 'torsplan.geojson', 'torsplan_ex.geojson', 'Jonkoping.geojson'];
   function markGeoActive(file) {
     for (const b of el.geoFiles.querySelectorAll('button[data-file]')) b.classList.toggle('active', b.dataset.file === file);
   }
@@ -940,6 +980,7 @@
     const features = [];
     for (const list of lists) for (const f of list) features.push(f);
     const maskCity = buildOsmMask({ type: 'FeatureCollection', features }, { lon0: win.lon0, lat0: win.lat0, wm: win.wm, hm: win.hm });
+    maskCity.cityWindow = win;
     const placeName = `STOCKHOLM ${lat.toFixed(4)}, ${lon.toFixed(4)} wind-tunnel study`;
     useMask(maskCity, placeName, placeName);
     return { buildings: features.length, tiles: hits.length, solidPct: Math.round((1 - maskCity.fluidFrac) * 100) };
@@ -1011,7 +1052,7 @@
           const n = await loadOsmLayout(DEFAULT_SAT_FILE);
           toast(`OSM map overlay aligned to footprints · ${n} buildings`);
         }
-        await ensureSatellite(S.satMatch.file);
+        await ensureSatellite(S.satMatch);
       } catch (err) {
         toast(`Could not load geodata: ${err.message}. Serve the folder over http://`, true);
       } finally {
@@ -1157,7 +1198,7 @@
       if (S.tracers) advectTracers();
       if (frame % 6 === 0) updateReadouts();
     }
-    lbm.setSatMix(S.satMatch && satLoaded === S.satMatch.file ? S.satMix : 0);
+    lbm.setSatMix(S.satMatch && satLoaded === satKey(S.satMatch) ? S.satMix : 0);
     lbm.drawView(S.mode);
     drawOverlay();
     if (frame % 6 === 0) updateTip();
