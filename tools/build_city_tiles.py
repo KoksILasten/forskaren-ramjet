@@ -249,7 +249,12 @@ def write_overview(pbf_path, out_dir):
         return lon_min <= lon <= lon_max and lat_min <= lat <= lat_max
 
     def pts_of(way):
-        return [(n.location.lon, n.location.lat) for n in way.nodes]
+        # Clipped extracts can leave boundary ways with nodes that have no
+        # location; skip those ways instead of aborting the whole overview.
+        try:
+            return [(n.location.lon, n.location.lat) for n in way.nodes]
+        except Exception:
+            return []
 
     roads = []
     greens = []
