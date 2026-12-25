@@ -29,9 +29,9 @@ jobs:
 
       - name: Download Stockholm OSM extract
         run: |
-          curl -L --fail --retry 3 --retry-delay 5 \
+          curl -L --fail --retry 3 --retry-delay 5 --max-time 300 \
             -o Stockholm.osm.pbf \
-            https://download.bbbike.org/osm/bbbike/Stockholm/Stockholm.osm.pbf
+            https://download.openstreetmap.fr/extracts/europe/sweden/stockholm.osm.pbf
 
       - name: Build city tiles
         # The tiles are generated data (git-ignored); they are built here and
