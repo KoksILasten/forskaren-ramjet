@@ -612,8 +612,9 @@
     if (isSolidUV(pt.u, pt.v)) {
       // Solid is either a building (height > 0) or a blank barrier from isolated-street mode.
       const cx = Math.min(W - 1, Math.floor(pt.u * W)), cy = Math.min(H - 1, Math.floor(pt.v * H));
-      if (mask.height[cy * W + cx] > 0) {
-        el.tip.innerHTML = '<span class="tip-label">Probe</span><div class="tip-main"><b>BUILDING</b></div>';
+      const bh = mask.height[cy * W + cx];
+      if (bh > 0) {
+        el.tip.innerHTML = `<span class="tip-label">Probe</span><div class="tip-main"><b>BUILDING</b><span class="tip-sub">${bh} m</span></div>`;
       } else {
         el.tip.innerHTML = '<span class="tip-label">Probe · isolated-street mode</span><div class="tip-main"><b>EXCLUDED</b></div>';
       }
