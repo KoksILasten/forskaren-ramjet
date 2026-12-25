@@ -532,6 +532,15 @@
 
       <section class="sec">
         <div class="sec-head"><span>Geometry</span><span class="sec-tag" id="fluidTag">SOLID 33%</span></div>
+        <div class="control">
+          <div class="control-head"><label>Lattice resolution</label><div class="val"><b id="resVal">1×</b><span id="resDims">1024 × 512</span></div></div>
+          <div class="seg" id="resSeg">
+            <button type="button" data-res="1" class="active">1×</button>
+            <button type="button" data-res="1.5">1.5×</button>
+            <button type="button" data-res="2">2×</button>
+          </div>
+          <p class="caption">Finer lattice = more cells per metre, so air reaches narrow gaps (3.5 → 1.75 m/cell at 2×). Costs more GPU time — try 1.5× first on a slower machine. Switching reloads the page and keeps the layout, settings and zoom.</p>
+        </div>
         <div class="seg seg-tools" id="toolSeg">
           <button data-tool="probe" class="active">Probe</button>
           <button data-tool="draw">Draw</button>

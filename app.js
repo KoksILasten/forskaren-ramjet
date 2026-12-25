@@ -21,12 +21,25 @@
   const FW = lbm.FW, FH = lbm.FH;    // velocity field at half lattice resolution, rows bottom-up
   const US = lbm.US, SS = lbm.SS;    // field encodings written by the field shader
   // Lattice steps per animation frame — scales with resolution so the on-screen flow speed
-  // matches the 512-wide build (10 → 20 at 1024 ≈ 4.5 ms of a 16.7 ms frame).
+  // matches the 512-wide build (10 → 20 at 1024 → 40 at 2048).
   const SUBSTEPS = 10 * (W / 512);
   const U_PER_MPS = 0.003;           // 10 m/s = 0.03 cells/step; 16 m/s = 0.048, still stable at tau ≥ 0.53
   const D_CELLS = 0.135 * W;         // Forskaren diameter in lattice cells (0.27 domain units)
 
   const S = { speed: 10, angle: 0, tau: 0.56, mode: 0, tool: 'probe', brush: 28, tracers: true, paused: false, satMix: 0, satMatch: null, layoutBase: 'Schematic ramjet layout' };
+  // URL state: resolution buttons reload the page with ?res=… and carry the flow settings,
+  // current layout and zoom across that reload.
+  const Q = new URLSearchParams(location.search);
+  const qNum = (k, d, lo, hi) => {
+    const v = parseFloat(Q.get(k));
+    return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+  };
+  S.speed = qNum('speed', S.speed, 2, 16);
+  S.angle = qNum('angle', S.angle, 0, 360);
+  S.tau = qNum('tau', S.tau, 0.53, 0.75);
+  S.satMix = qNum('sat', 0, 0, 100) / 100;
+  S.tracers = Q.get('tracers') !== '0';
+  S.mode = Math.round(qNum('mode', 0, 0, 3));
   const fieldData = new Uint8Array(FW * FH * 4);
 
   const el = {
@@ -40,6 +53,7 @@
     modeSeg: $('modeSeg'), modeTag: $('modeTag'), tracers: $('tracers'), fluidTag: $('fluidTag'),
     toolSeg: $('toolSeg'), brush: $('brush'), brushVal: $('brushVal'), toolHint: $('toolHint'),
     reset: $('resetBtn'), clear: $('clearBtn'), geoFiles: $('geoFiles'),
+    resSeg: $('resSeg'), resVal: $('resVal'), resDims: $('resDims'),
     cityLat: $('cityLat'), cityLon: $('cityLon'), cityLoad: $('cityLoad'),
     cityMap: $('cityMap'), cityMapWin: $('cityMapWin'), cityMapImg: $('cityMapImg'),
     isoRow: $('isoRow'), isoClear: $('isoClear'), wallKey: $('wallKey'),
@@ -99,6 +113,7 @@
   // ------------------------------------------------------------------- mask
   let mask = buildSchematicMask();
   let maskDirty = false;
+  let layoutMeta = { kind: 'schematic' };   // what to reload when resolution changes
   // Isolation bookkeeping (see the street-isolation block below): the untouched layout is
   // kept so corridors can be added or removed without losing buildings or brushed edits.
   mask.corridors = [];
@@ -109,7 +124,8 @@
   function updateSolidTag() {
     el.fluidTag.textContent = `SOLID ${Math.round((1 - mask.fluidFrac) * 100)}%`;
   }
-  function useMask(m, label, placeName) {
+  function useMask(m, label, placeName, src) {
+    layoutMeta = src || { kind: 'schematic' };
     mask = m;
     mask.corridors = [];
     mask.baseSolid = m.solid.slice();
@@ -128,6 +144,7 @@
       ? placeName.replace(/ wind-tunnel study$/i, '')
       : (isJonkoping ? 'JÖNKÖPING' : place.toUpperCase() + ' · STOCKHOLM');
     resetZoom();
+    applyPendingZoom();
     maskDirty = true;
     S.satMatch = satMatch(m);
     refreshIsolationUI();
@@ -433,6 +450,29 @@
     if (relayout) fitOverlay();
   }
   function resetZoom() { Z.s = 1; Z.x = 0; Z.y = 0; applyZoom(); }
+  // Zoom carried across a resolution reload (zs scale + zu/zv centre fraction).
+  let pendingZoom = null;
+  {
+    const zs = parseFloat(Q.get('zs')), zu = parseFloat(Q.get('zu')), zv = parseFloat(Q.get('zv'));
+    if (Number.isFinite(zs) && Number.isFinite(zu) && Number.isFinite(zv)) {
+      pendingZoom = {
+        s: Math.min(ZMAX, Math.max(ZMIN, zs)),
+        u: Math.min(1, Math.max(0, zu)),
+        v: Math.min(1, Math.max(0, zv)),
+      };
+    }
+  }
+  function applyPendingZoom() {
+    if (!pendingZoom) return;
+    const { s, u, v } = pendingZoom;
+    pendingZoom = null;
+    const vr = viewport.getBoundingClientRect();
+    if (!vr.width || !vr.height) return;
+    Z.s = s;
+    Z.x = vr.width / 2 - u * vr.width * s;
+    Z.y = vr.height / 2 - v * vr.height * s;
+    applyZoom();
+  }
 
   viewport.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -820,6 +860,14 @@
     satLoading = key;
     try {
       if (match.city) {
+        const img = el.cityMapImg;
+        if (!img.naturalWidth) {
+          if (!img.complete) await new Promise((res) => {
+            img.addEventListener('load', res, { once: true });
+            img.addEventListener('error', res, { once: true });
+          });
+          if (!img.naturalWidth) throw new Error('overview.jpg missing — run tools/build_city_tiles.py');
+        }
         const canvas = citySatellite(match);
         if (satLoading !== key) return false;
         lbm.setSatellite(canvas);
@@ -848,7 +896,7 @@
     const res = await fetch('geodata/' + file);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const gj = await res.json();
-    useMask(buildOsmMask(gj), `OSM footprints · ${file}`);
+    useMask(buildOsmMask(gj), `OSM footprints · ${file}`, null, { kind: 'geo', file });
     markGeoActive(file);
     return (gj.features || []).length;
   }
@@ -987,7 +1035,7 @@
     const maskCity = buildOsmMask({ type: 'FeatureCollection', features }, { lon0: win.lon0, lat0: win.lat0, wm: win.wm, hm: win.hm });
     maskCity.cityWindow = win;
     const placeName = `STOCKHOLM ${lat.toFixed(4)}, ${lon.toFixed(4)} wind-tunnel study`;
-    useMask(maskCity, placeName, placeName);
+    useMask(maskCity, placeName, placeName, { kind: 'city', lat, lon });
     return { buildings: features.length, tiles: hits.length, solidPct: Math.round((1 - maskCity.fluidFrac) * 100) };
   }
   async function startCityLoad() {
@@ -1119,13 +1167,90 @@
   el.pause.addEventListener('click', togglePause);
 
   el.reset.addEventListener('click', () => {
-    useMask(buildSchematicMask(), 'Schematic ramjet layout');
+    useMask(buildSchematicMask(), 'Schematic ramjet layout', null, { kind: 'schematic' });
     toast('Schematic Torsplan layout restored');
   });
   el.clear.addEventListener('click', () => {
-    useMask(buildEmptyMask(), 'Empty channel');
+    useMask(buildEmptyMask(), 'Empty channel', null, { kind: 'empty' });
     toast('Obstacles cleared');
   });
+
+  // Resolution buttons: reload with ?res=… and carry settings, layout and zoom across.
+  function reloadAtRes(res) {
+    if (res === G.res) return;
+    if (layoutMeta.kind === 'custom') {
+      toast('Dropped files are not kept across a resolution reload — load a city or geodata layout first', true);
+      return;
+    }
+    const p = new URLSearchParams(location.search);
+    p.set('res', String(res));
+    p.delete('geo'); p.delete('cityLat'); p.delete('cityLon'); p.delete('layout');
+    p.set('speed', String(S.speed));
+    p.set('angle', String(S.angle));
+    p.set('tau', String(S.tau));
+    p.set('sat', String(Math.round(S.satMix * 100)));
+    p.set('mode', String(S.mode));
+    if (S.tracers) p.delete('tracers'); else p.set('tracers', '0');
+    if (layoutMeta.kind === 'geo') p.set('geo', layoutMeta.file);
+    else if (layoutMeta.kind === 'city') {
+      p.set('cityLat', layoutMeta.lat.toFixed(4));
+      p.set('cityLon', layoutMeta.lon.toFixed(4));
+    } else if (layoutMeta.kind === 'empty') p.set('layout', 'empty');
+    if (Z.s > 1.001) {
+      const vr = viewport.getBoundingClientRect();
+      p.set('zs', Z.s.toFixed(3));
+      p.set('zu', (((vr.width / 2 - Z.x) / Z.s) / vr.width).toFixed(4));
+      p.set('zv', (((vr.height / 2 - Z.y) / Z.s) / vr.height).toFixed(4));
+    } else {
+      p.delete('zs'); p.delete('zu'); p.delete('zv');
+    }
+    location.search = '?' + p.toString();
+  }
+  el.resSeg.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-res]');
+    if (btn) reloadAtRes(parseFloat(btn.dataset.res));
+  });
+  async function restoreInitialLayout() {
+    const geo = Q.get('geo');
+    const lat = parseFloat(Q.get('cityLat')), lon = parseFloat(Q.get('cityLon'));
+    if (geo && GEO_FILES.includes(geo)) {
+      try { await loadOsmLayout(geo); return; }
+      catch (err) { toast(`Could not reload ${geo}: ${err.message}`, true); }
+    } else if (Q.get('layout') === 'empty') {
+      useMask(buildEmptyMask(), 'Empty channel', null, { kind: 'empty' });
+      return;
+    } else if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      el.cityLat.value = lat.toFixed(4);
+      el.cityLon.value = lon.toFixed(4);
+      cityMapSync();
+      await startCityLoad();
+      applyPendingZoom();          // no-op if a loaded layout already restored the zoom
+      return;
+    }
+    applyPendingZoom();
+  }
+  function syncUiFromState() {
+    el.speed.value = S.speed;
+    el.speedVal.textContent = S.speed.toFixed(1);
+    rangeFill(el.speed);
+    el.angle.value = S.angle;
+    el.angleVal.textContent = S.angle + '°';
+    el.angleArrow.style.transform = `rotate(${-S.angle}deg)`;
+    el.angleHint.textContent = angleHintText(S.angle);
+    rangeFill(el.angle);
+    el.visc.value = S.tau;
+    el.tauVal.textContent = `τ ${S.tau.toFixed(3)}`;
+    rangeFill(el.visc);
+    el.sat.value = Math.round(S.satMix * 100);
+    el.satPct.textContent = String(Math.round(S.satMix * 100));
+    rangeFill(el.sat);
+    el.tracers.checked = S.tracers;
+    setMode(S.mode);
+    for (const b of el.resSeg.querySelectorAll('button[data-res]'))
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.res) - G.res) < 1e-6);
+    el.resVal.textContent = (G.res === 1 ? '1' : G.res === 1.5 ? '1.5' : '2') + '×';
+    el.resDims.textContent = `${G.W} × ${G.H}`;
+  }
   el.isoClear.addEventListener('click', clearIsolation);
 
   window.addEventListener('keydown', (e) => {
@@ -1166,7 +1291,7 @@
         let gj;
         try { gj = JSON.parse(txt); } catch (err) { return toast('That file is not valid JSON', true); }
         try {
-          useMask(buildOsmMask(gj), `GeoJSON · ${file.name}`);
+          useMask(buildOsmMask(gj), `GeoJSON · ${file.name}`, null, { kind: 'custom' });
           toast(`Loaded ${(gj.features || []).length} polygons from ${file.name}`);
         } catch (err) { toast(err.message, true); }
       });
@@ -1180,7 +1305,7 @@
     img.onload = () => {
       URL.revokeObjectURL(url);
       try {
-        useMask(buildSilhouetteMask(img), `Silhouette · ${file.name}`);
+        useMask(buildSilhouetteMask(img), `Silhouette · ${file.name}`, null, { kind: 'custom' });
         toast(`Silhouette loaded from ${file.name}`);
       } catch (err) { toast(err.message, true); }
     };
@@ -1216,10 +1341,9 @@
   lbm.setMask(mask.solid, mask.height);
   applyParams(true);
   updateSolidTag();
-  setMode(0);
-  el.angleArrow.style.transform = 'rotate(0deg)';
-  el.angleHint.textContent = angleHintText(S.angle);
+  syncUiFromState();
   fitOverlay();
   for (const p of tracers) respawn(p);
   requestAnimationFrame(loop);
+  restoreInitialLayout();
 })();

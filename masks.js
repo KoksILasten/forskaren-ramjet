@@ -10,7 +10,15 @@
 
 // Lattice resolution: the one knob. 1024 × 512 → 3.5 m per cell on the extended OSM map
 // (~7 m at 512 × 256, where buildings looked blocky). Cost is 4× the 512² solver per step.
-const G = { W: 1024, H: 512 };
+// `?res=1.5` or `?res=2` in the URL raises it (the Geometry panel's resolution buttons
+// reload the page with that parameter): 1.5× = 1536 × 768 (~2.3 m/cell), 2× = 2048 × 1024
+// (~1.75 m/cell, 4× the pixels of the default). Everything below reads W/H from G, so the
+// rest of the page just follows.
+const G = (() => {
+  const q = parseFloat(new URLSearchParams(location.search).get('res'));
+  const res = (q === 1.5 || q === 2) ? q : 1;
+  return { W: Math.round(1024 * res), H: Math.round(512 * res), res };
+})();
 
 function smoothstep(a, b, x) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -134,9 +142,10 @@ function buildOsmMask(geojson, win) {
   const bw = fixed ? win.wm : (lonMax - lonMin) * kx;
   const bh = fixed ? win.hm : (latMax - latMin) * ky;
 
-  // Work on three 1280 × 640 canvases (2:1 like the lattice, 1.25 canvas px per cell): the
-  // coverage channel and the two bytes of the packed height bands.
-  const CAN_W = 1280, CAN_H = 640;
+  // Work on three canvases at 1.25 canvas px per cell (1280 × 640 at the default lattice,
+  // 2560 × 1280 at 2× so the finer lattice really gets finer footprint edges): the coverage
+  // channel and the two bytes of the packed height bands.
+  const CAN_W = Math.max(1280, Math.ceil(G.W * 1.25)), CAN_H = CAN_W / 2;
   const mk = () => { const c = document.createElement('canvas'); c.width = CAN_W; c.height = CAN_H; return c; };
   const cvMask = mk(), cvHi = mk(), cvLo = mk();
   const cM = cvMask.getContext('2d', { willReadFrequently: true });

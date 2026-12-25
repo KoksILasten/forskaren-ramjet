@@ -485,7 +485,9 @@ function createLbm(canvas) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
     // Height + 2-cell halo of roof-wind excess (tallest nearby building, CPU-side so the
-    // fragment shaders only do one fetch per cell).
+    // fragment shaders only do one fetch per cell). Kept at 2 cells on every lattice
+    // resolution: it is a hand-tuned heuristic and the fixed kernel keeps setMask cheap
+    // while paint-drag rebuilds it every frame.
     const hx = new Uint8Array(W * H * 4);
     for (let i = 0; i < W * H; i++) if (solid[i] && height) hx[i * 4] = Math.min(255, height[i] | 0);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
