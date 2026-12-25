@@ -314,6 +314,39 @@
   }
   .city-field input:focus{border-color:rgba(69,224,200,.55); box-shadow:0 0 0 2px rgba(69,224,200,.10)}
   #cityLoad{grid-column:1/-1}
+  /* Picker map: geodata/city/overview.jpg (720×681, baked by tools/build_city_tiles.py) */
+  .city-map{
+    position:relative; aspect-ratio:720 / 681; margin:8px 0 9px;
+    border:1px solid var(--line); border-radius:8px; overflow:hidden;
+    background:#0b141c; cursor:crosshair; touch-action:none; user-select:none;
+    box-shadow:inset 0 0 0 1px rgba(5,9,14,.3);
+  }
+  .city-map.dragging{cursor:grabbing}
+  .city-map img{position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none}
+  .city-map-win{
+    position:absolute; box-sizing:border-box; border:1px solid rgba(69,224,200,.92);
+    background:rgba(69,224,200,.12); border-radius:2px; pointer-events:none;
+    box-shadow:0 0 0 1px rgba(5,9,14,.72), 0 0 14px rgba(69,224,200,.28);
+    transition:none;
+  }
+  .city-map-win::after{
+    content:""; position:absolute; left:50%; top:50%; width:4px; height:4px; border-radius:50%;
+    transform:translate(-50%,-50%); background:var(--accent); box-shadow:0 0 6px rgba(69,224,200,.9);
+  }
+  .city-map-label{
+    position:absolute; transform:translate(-50%,-50%); pointer-events:none; white-space:nowrap;
+    font-family:var(--mono); font-size:8px; letter-spacing:.06em; text-transform:uppercase;
+    color:rgba(200,220,235,.78); text-shadow:0 0 3px #05090e, 0 0 6px #05090e, 0 1px 1px #05090e;
+    transition:none;
+  }
+  .city-map.map-missing .city-map-win, .city-map.map-missing .city-map-label{display:none}
+  .city-map.map-missing{
+    display:grid; place-items:center; text-align:center;
+  }
+  .city-map.map-missing::after{
+    content:"overview.jpg missing — run tools/build_city_tiles.py";
+    font-family:var(--mono); font-size:9px; color:var(--muted); padding:10px;
+  }
   .seg-tools button[data-tool=isolate].active{
     background:linear-gradient(180deg, rgba(138,180,255,.26), rgba(138,180,255,.10));
     box-shadow:inset 0 0 0 1px rgba(138,180,255,.45); color:#eaf2ff;
@@ -519,7 +552,17 @@
         </div>
         <p class="caption">OSM footprints — pick a file from geodata/</p>
         <div class="seg" id="geoFiles"></div>
-        <p class="caption">City-wide on-demand loading — any Stockholm lat/lon, 3.58 × 1.79 km window (2:1). Uses generated tiles in <b>geodata/city/</b>.</p>
+        <p class="caption">City-wide on-demand loading — click or drag on the Stockholm map to place the 3.58 × 1.79 km wind window (2:1), or type coordinates. Uses generated tiles in <b>geodata/city/</b>.</p>
+        <div class="city-map" id="cityMap" title="Click to centre the window here · drag to move it">
+          <img id="cityMapImg" src="geodata/city/overview.jpg" alt="Stockholm overview map" draggable="false">
+          <div id="cityMapWin" class="city-map-win"></div>
+          <span class="city-map-label" data-lon="17.9443" data-lat="59.4033">Kista</span>
+          <span class="city-map-label" data-lon="17.9395" data-lat="59.3398">Bromma</span>
+          <span class="city-map-label" data-lon="18.0014" data-lat="59.3614">Solna</span>
+          <span class="city-map-label" data-lon="18.0711" data-lat="59.3251">Stockholm</span>
+          <span class="city-map-label" data-lon="18.0780" data-lat="59.3159">Södermalm</span>
+          <span class="city-map-label" data-lon="18.1317" data-lat="59.3643">Lidingö</span>
+        </div>
         <div class="city-row">
           <label class="city-field">Lat<input id="cityLat" type="number" step="0.0001" value="59.3405" inputmode="decimal"></label>
           <label class="city-field">Lon<input id="cityLon" type="number" step="0.0001" value="18.0350" inputmode="decimal"></label>

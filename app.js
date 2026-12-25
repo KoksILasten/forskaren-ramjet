@@ -41,6 +41,7 @@
     toolSeg: $('toolSeg'), brush: $('brush'), brushVal: $('brushVal'), toolHint: $('toolHint'),
     reset: $('resetBtn'), clear: $('clearBtn'), geoFiles: $('geoFiles'),
     cityLat: $('cityLat'), cityLon: $('cityLon'), cityLoad: $('cityLoad'),
+    cityMap: $('cityMap'), cityMapWin: $('cityMapWin'), cityMapImg: $('cityMapImg'),
     isoRow: $('isoRow'), isoClear: $('isoClear'), wallKey: $('wallKey'),
     brandSub: $('brandSub'), scenePlace: $('scenePlace'),
     zoomStage: $('zoomStage'), zoomChip: $('zoomChip'),
@@ -826,6 +827,8 @@
   const CITY_INDEX = 'geodata/city/index.json';
   const CITY_WM = 3584, CITY_HM = 1792;   // same 2:1 window as the OSM layouts (~3.5 m/cell)
   const CITY_TILE_CAP = 24, CITY_FETCH_PARALLEL = 4;
+  // Picker map extent — must match OVERVIEW_BBOX in tools/build_city_tiles.py.
+  const CITY_MAP = { lonMin: 17.85, lonMax: 18.20, latMin: 59.25, latMax: 59.42 };
   const cityTiles = new Map();            // file -> features[] (insertion order = LRU order)
   let cityIndex = null, cityIndexPromise = null, cityBusy = false;
 
@@ -879,6 +882,42 @@
       latMin: lat - (CITY_HM / 2) / ky, latMax: lat + (CITY_HM / 2) / ky,
     };
   }
+  function cityMapPoint(ev) {
+    const r = el.cityMap.getBoundingClientRect();
+    const fx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+    const fy = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+    return {
+      lat: CITY_MAP.latMax - fy * (CITY_MAP.latMax - CITY_MAP.latMin),
+      lon: CITY_MAP.lonMin + fx * (CITY_MAP.lonMax - CITY_MAP.lonMin),
+    };
+  }
+  function cityMapSync() {
+    const lat = parseFloat(el.cityLat.value), lon = parseFloat(el.cityLon.value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) { el.cityMapWin.style.display = 'none'; return; }
+    const spanLon = CITY_MAP.lonMax - CITY_MAP.lonMin, spanLat = CITY_MAP.latMax - CITY_MAP.latMin;
+    const win = cityWindow(lat, lon);
+    const x0 = (win.lonMin - CITY_MAP.lonMin) / spanLon, x1 = (win.lonMax - CITY_MAP.lonMin) / spanLon;
+    const y0 = (CITY_MAP.latMax - win.latMax) / spanLat, y1 = (CITY_MAP.latMax - win.latMin) / spanLat;
+    if (x1 < 0 || x0 > 1 || y1 < 0 || y0 > 1) { el.cityMapWin.style.display = 'none'; return; }
+    el.cityMapWin.style.display = '';
+    el.cityMapWin.style.left = (x0 * 100) + '%';
+    el.cityMapWin.style.top = (y0 * 100) + '%';
+    el.cityMapWin.style.width = ((x1 - x0) * 100) + '%';
+    el.cityMapWin.style.height = ((y1 - y0) * 100) + '%';
+  }
+  function placeCityLabels() {
+    const spanLon = CITY_MAP.lonMax - CITY_MAP.lonMin, spanLat = CITY_MAP.latMax - CITY_MAP.latMin;
+    for (const sp of el.cityMap.querySelectorAll('.city-map-label')) {
+      sp.style.left = ((+sp.dataset.lon - CITY_MAP.lonMin) / spanLon * 100) + '%';
+      sp.style.top = ((CITY_MAP.latMax - +sp.dataset.lat) / spanLat * 100) + '%';
+    }
+  }
+  function cityMapUpdate(ev) {
+    const pt = cityMapPoint(ev);
+    el.cityLat.value = pt.lat.toFixed(4);
+    el.cityLon.value = pt.lon.toFixed(4);
+    cityMapSync();
+  }
   async function loadCityArea(lat, lon) {
     const win = cityWindow(lat, lon);
     const index = await loadCityIndex();
@@ -912,6 +951,7 @@
       toast('Enter a valid latitude and longitude', true);
       return;
     }
+    cityMapSync();
     cityBusy = true;
     el.cityLoad.disabled = true;
     try {
@@ -924,10 +964,39 @@
       el.cityLoad.disabled = false;
     }
   }
-  el.cityLoad.addEventListener('click', startCityLoad);
+  el.cityLoad.addEventListener('click', () => startCityLoad());
   for (const input of [el.cityLat, el.cityLon]) {
+    input.addEventListener('input', cityMapSync);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') startCityLoad(); });
   }
+  let cityDragging = false;
+  el.cityMap.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cityDragging = true;
+    el.cityMap.setPointerCapture(e.pointerId);
+    el.cityMap.classList.add('dragging');
+    cityMapUpdate(e);
+    e.preventDefault();
+  });
+  el.cityMap.addEventListener('pointermove', (e) => { if (cityDragging) cityMapUpdate(e); });
+  el.cityMap.addEventListener('pointerup', (e) => {
+    if (!cityDragging) return;
+    cityDragging = false;
+    el.cityMap.classList.remove('dragging');
+    if (el.cityMap.hasPointerCapture(e.pointerId)) el.cityMap.releasePointerCapture(e.pointerId);
+    cityMapUpdate(e);
+    startCityLoad();
+  });
+  el.cityMap.addEventListener('pointercancel', () => {
+    cityDragging = false;
+    el.cityMap.classList.remove('dragging');
+  });
+  el.cityMapImg.addEventListener('error', () => {
+    el.cityMapImg.style.display = 'none';
+    el.cityMap.classList.add('map-missing');
+  });
+  placeCityLabels();
+  cityMapSync();
 
   let satPending = false;
   el.sat.addEventListener('input', () => {

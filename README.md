@@ -23,9 +23,9 @@ Open <http://127.0.0.1:8765/> in a WebGL2-capable browser. Keep the `geodata/` f
 - **Isolate** restricts the solve to dragged street corridors (2 streets max).
 - Pick a layout under *Geodata*; the **Map overlay** slider blends the baked OpenStreetMap-data
   street map for that window (north up, aligned to the mask).
-- **City** (under *Geodata*) loads any Stockholm lat/lon on demand: a 3.58 × 1.79 km (2:1)
-  window centred on the coordinates, built from `geodata/city/` tiles (only the intersecting
-  tiles are fetched, with a small in-memory LRU cache). Press *Load area* or Enter.
+- **City** (under *Geodata*) loads any Stockholm location on demand: click or drag on the
+  overview map to place the 3.58 × 1.79 km (2:1) window (or type lat/lon and press *Load area*).
+  Only the intersecting `geodata/city/` tiles are fetched, with a small in-memory LRU cache.
 
 ## Files
 
@@ -34,11 +34,12 @@ Open <http://127.0.0.1:8765/> in a WebGL2-capable browser. Keep the `geodata/` f
 - `solver.js` — WebGL2 LBM D2Q9 solver, heat scalar, view shader.
 - `masks.js` — GeoJSON projection and rasterisation, schematic masks, map-window helpers.
 - `tools/build_city_tiles.py` — offline tiler for the city-wide on-demand mode (needs
-  `python -m pip install osmium` for PBF input).
+  `python -m pip install osmium` for PBF input, and Pillow to draw the picker's `overview.jpg`).
 - `geodata/` — OSM building footprints (`*.geojson`) and the baked OSM-data map overlays
   (`osm_map*.jpg`, 2048×1024, one per layout window).
-- `geodata/city/` — generated tile set and `index.json` for city mode (ignored by git; see
-  *City tiles* below). The page shows a toast if it is missing.
+- `geodata/city/` — generated tile set, `index.json` and the picker's `overview.jpg` for city
+  mode (ignored by git; see *City tiles* below). The page shows a toast if tiles are missing and
+  a placeholder if the overview image is missing.
 - `geodata/satellite*.jpg` are optional local-only aerial mosaics (ignored by git); the app runs
   without them and the repo ships no third-party aerial imagery.
 
@@ -72,6 +73,7 @@ w/building -o buildings.osm.pbf`, then `osmium extract -b 17.6,59.15,18.35,59.5`
 
 ## Data attribution
 
-- Building footprints and map overlays: © OpenStreetMap contributors, Open Database License
-  (ODbL). The `osm_map*.jpg` files are produced from OpenStreetMap data (buildings from the
+- Building footprints, map overlays and the city picker's `overview.jpg`: © OpenStreetMap
+  contributors, Open Database License (ODbL). The `osm_map*.jpg` files are produced from
+  OpenStreetMap data (buildings from the
   bundled GeoJSON, roads/water/land use via the Overpass API) — not tiles from any tile server.
